@@ -130,6 +130,7 @@ public static final int            // type of geometric shape
   mjGEOM_SKIN = 106,                    // skin
   mjGEOM_LABEL = 107,                   // text label
   mjGEOM_TRIANGLE = 108,                // triangle
+  mjGEOM_DISC = 109,                    // disc or annulus (outer, inner radius)
 
   mjGEOM_NONE         = 1001;      // missing geom type
 
@@ -137,7 +138,8 @@ public static final int            // type of geometric shape
 /** enum mjtProjection */
 public static final int      // type of camera projection
   mjPROJ_PERSPECTIVE  = 0,        // perspective
-  mjPROJ_ORTHOGRAPHIC = 1;             // orthographic
+  mjPROJ_ORTHOGRAPHIC = 1,            // orthographic
+  mjPROJ_FISHEYE = 2;                  // fisheye (Kannala-Brandt)
 
 
 /** enum mjtCamLight */
@@ -240,7 +242,8 @@ public static final int            // type of tendon wrap object
   mjWRAP_PULLEY = 2,                  // pulley used to split tendon
   mjWRAP_SITE = 3,                    // pass through site
   mjWRAP_SPHERE = 4,                  // wrap around sphere
-  mjWRAP_CYLINDER = 5;                 // wrap around (infinite) cylinder
+  mjWRAP_CYLINDER = 5,                // wrap around (infinite) cylinder
+  mjWRAP_SPOOL = 6;                    // wind around cylinder on a hinge, any number of turns
 
 
 /** enum mjtTrn */
@@ -506,6 +509,19 @@ public static final int        // mode for flex selfcollide
   mjFLEXSELF_BVH = 2,                 // use BVH in midphase (if midphase enabled)
   mjFLEXSELF_SAP = 3,                 // use SAP in midphase
   mjFLEXSELF_AUTO = 4;                 // choose between BVH and SAP automatically
+
+
+/** enum mjtFricMix */
+public static final int         // friction mixing rule for contact pairs
+  mjFRICMIX_MAX       = 0,        // maximum: max(f1, f2)
+  mjFRICMIX_GEOMETRIC = 1,            // geometric mean: sqrt(f1 * f2)
+  mjFRICMIX_MIN = 2;                   // minimum: min(f1, f2)
+
+
+/** enum mjtSolMix */
+public static final int          // solver parameter mixing rule for contact pairs
+  mjSOLMIX_AVERAGE    = 0,        // arithmetic average (legacy default)
+  mjSOLMIX_SERIES = 1;                 // viscoelastic series compliance (soft dominates)
 
 
 /** enum mjtSDFType */
@@ -1270,7 +1286,6 @@ public static class mjsGeom extends Pointer {
   public native int priority(); public native mjsGeom priority(int setter);                    // contact priority
   public native double friction(int i); public native mjsGeom friction(int i, double setter);
   @MemberGetter public native DoublePointer friction();              // one-sided friction coefficients: slide, roll, spin
-  public native double solmix(); public native mjsGeom solmix(double setter);                   // solver mixing for contact pairs
   public native @Cast("mjtNum") double solref(int i); public native mjsGeom solref(int i, double setter);
   @MemberGetter public native @Cast("mjtNum*") DoublePointer solref();           // solver reference
   public native @Cast("mjtNum") double solimp(int i); public native mjsGeom solimp(int i, double setter);
@@ -1390,6 +1405,10 @@ public static class mjsCamera extends Pointer {
   public native float principal_pixel(int i); public native mjsCamera principal_pixel(int i, float setter);
   @MemberGetter public native FloatPointer principal_pixel();        // principal point (pixel)
 
+  // lens distortion
+  public native float distortion(int i); public native mjsCamera distortion(int i, float setter);
+  @MemberGetter public native FloatPointer distortion();   // lens distortion coefficients
+
   // other           // user data                  // message appended to compiler errors
 }
 
@@ -1469,7 +1488,6 @@ public static class mjsFlex extends Pointer {
   public native int priority(); public native mjsFlex priority(int setter);                    // contact priority
   public native double friction(int i); public native mjsFlex friction(int i, double setter);
   @MemberGetter public native DoublePointer friction();              // one-sided friction coefficients: slide, roll, spin
-  public native double solmix(); public native mjsFlex solmix(double setter);                   // solver mixing for contact pairs
   public native @Cast("mjtNum") double solref(int i); public native mjsFlex solref(int i, double setter);
   @MemberGetter public native @Cast("mjtNum*") DoublePointer solref();           // solver reference
   public native @Cast("mjtNum") double solimp(int i); public native mjsFlex solimp(int i, double setter);
@@ -1853,7 +1871,8 @@ public static class mjsWrap extends Pointer {
     }
           // wrapping object specification
   public native mjsElement element(); public native mjsWrap element(mjsElement setter);             // element type
-  public native @Cast("mjtWrap") int type(); public native mjsWrap type(int setter);                    // wrap type                  // message appended to errors
+  public native @Cast("mjtWrap") int type(); public native mjsWrap type(int setter);                    // wrap type
+  public native double turns(); public native mjsWrap turns(double setter);                    // turns wound on a cylinder in qpos0; nan: ordinary wrap                  // message appended to errors
 }
 
 
@@ -2166,7 +2185,7 @@ public static class mjsDefault extends Pointer {
 // #define MUJOCO_MUJOCO_H_
 
 // header version; should match the library version as returned by mj_version()
-public static final int mjVERSION_HEADER = 4000001;
+public static final int mjVERSION_HEADER = 4001000;
 
 // needed to define size_t, fabs and log10
 // #include <stdlib.h>
@@ -2782,11 +2801,10 @@ public static native void mj_projectConstraint(@Const mjModel m, mjData d);
 // Compute efc_vel, efc_aref.
 public static native void mj_referenceConstraint(@Const mjModel m, mjData d);
 
-// Compute efc_state, efc_force, qfrc_constraint, and (optionally) cone Hessians.
+// Compute efc_state, efc_force, qfrc_constraint.
 // If cost is not NULL, set *cost = s(jar) where jar = Jac*qacc-aref.
 // Nullable: cost
-public static native void mj_constraintUpdate(@Const mjModel m, mjData d, @Cast("const mjtNum*") DoublePointer jar,
-                               @Cast("mjtNum*") DoublePointer cost, int flg_coneHessian);
+public static native void mj_constraintUpdate(@Const mjModel m, mjData d, @Cast("const mjtNum*") DoublePointer jar, @Cast("mjtNum*") DoublePointer cost);
 
 
 //---------------------------------- Support -------------------------------------------------------
@@ -3759,6 +3777,53 @@ public static native void mju_boxQPmalloc(@Cast("mjtNum**") @ByPtrPtr DoublePoin
                            @Cast("mjtNum**") @ByPtrPtr DoublePointer lower, @Cast("mjtNum**") @ByPtrPtr DoublePointer upper);
 public static native void mju_boxQPmalloc(@Cast("mjtNum**") @ByPtrPtr DoublePointer res, @Cast("mjtNum**") @ByPtrPtr DoublePointer R, @ByPtrPtr int[] index, @Cast("mjtNum**") @ByPtrPtr DoublePointer H, @Cast("mjtNum**") @ByPtrPtr DoublePointer g, int n,
                            @Cast("mjtNum**") @ByPtrPtr DoublePointer lower, @Cast("mjtNum**") @ByPtrPtr DoublePointer upper);
+
+// minimize 0.5*x'*H*x + x'*g  s.t. lower <= x <= upper, alower <= A*x <= aupper
+//   inputs:
+//     n           - number of variables
+//     m           - number of rows of A
+//     H           - PSD matrix                n*n
+//     g           - bias vector               n
+//     lower       - lower bounds on x         n
+//     upper       - upper bounds on x         n
+//     A           - constraint matrix         m*n
+//     alower      - lower bounds on A*x       m
+//     aupper      - upper bounds on A*x       m
+//     threshold   - multiplier thresholds     n+m
+//     compliance  - constraint compliances    n+m
+//     active      - active set warmstart      n+m
+//   return value:
+//     number of active constraints, or
+//     -1: H is not PSD, -2: infeasible, -3: unbounded, -4: iteration limit
+//   outputs (required):
+//     res         - solution                  n
+//   outputs (optional):
+//     dual        - constraint multipliers    n+m
+//     active      - constraint states         n+m
+//   notes:
+//     constraints are the n bounds on x followed by the m rows of A
+//     a bound with absolute value mjMAXVAL or larger is ignored, equal bounds are an equality
+//     a positive multiplier corresponds to an upper bound, a negative one to a lower bound
+//     constraint states are 0: inactive, +-1: holds at upper/lower bound, +-2: yields
+//     a constraint with positive compliance is soft: it holds while the absolute value of
+//     its multiplier is below threshold, and is then violated by compliance*(|dual|-threshold)
+//     nonzero values of active are used to warmstart the solver
+//     only the lower triangle of H is read
+//     a singular H is handled with proximal iterations, H = 0 is a linear program
+//     work (if given) must have allocated size n*n + (n+m)*(2*n+m+13)
+// Nullable: dual, active, work, lower, upper, A, alower, aupper, threshold, compliance
+public static native int mju_QP(@Cast("mjtNum*") DoublePointer res, @Cast("mjtNum*") DoublePointer dual, IntPointer active, @Cast("mjtNum*") DoublePointer work, @Cast("const mjtNum*") DoublePointer H,
+                 @Cast("const mjtNum*") DoublePointer g, int n, @Cast("const mjtNum*") DoublePointer lower, @Cast("const mjtNum*") DoublePointer upper,
+                 @Cast("const mjtNum*") DoublePointer A, @Cast("const mjtNum*") DoublePointer alower, @Cast("const mjtNum*") DoublePointer aupper, int m,
+                 @Cast("const mjtNum*") DoublePointer threshold, @Cast("const mjtNum*") DoublePointer compliance);
+public static native int mju_QP(@Cast("mjtNum*") DoublePointer res, @Cast("mjtNum*") DoublePointer dual, IntBuffer active, @Cast("mjtNum*") DoublePointer work, @Cast("const mjtNum*") DoublePointer H,
+                 @Cast("const mjtNum*") DoublePointer g, int n, @Cast("const mjtNum*") DoublePointer lower, @Cast("const mjtNum*") DoublePointer upper,
+                 @Cast("const mjtNum*") DoublePointer A, @Cast("const mjtNum*") DoublePointer alower, @Cast("const mjtNum*") DoublePointer aupper, int m,
+                 @Cast("const mjtNum*") DoublePointer threshold, @Cast("const mjtNum*") DoublePointer compliance);
+public static native int mju_QP(@Cast("mjtNum*") DoublePointer res, @Cast("mjtNum*") DoublePointer dual, int[] active, @Cast("mjtNum*") DoublePointer work, @Cast("const mjtNum*") DoublePointer H,
+                 @Cast("const mjtNum*") DoublePointer g, int n, @Cast("const mjtNum*") DoublePointer lower, @Cast("const mjtNum*") DoublePointer upper,
+                 @Cast("const mjtNum*") DoublePointer A, @Cast("const mjtNum*") DoublePointer alower, @Cast("const mjtNum*") DoublePointer aupper, int m,
+                 @Cast("const mjtNum*") DoublePointer threshold, @Cast("const mjtNum*") DoublePointer compliance);
 
 
 //---------------------------------- Miscellaneous -------------------------------------------------
@@ -4837,8 +4902,6 @@ public static class mjContact extends Pointer {
 
   // internal storage used by solver
   public native @Cast("mjtNum") double mu(); public native mjContact mu(double setter);                      // friction of regularized cone, set by mj_makeConstraint
-  public native @Cast("mjtNum") double H(int i); public native mjContact H(int i, double setter);
-  @MemberGetter public native @Cast("mjtNum*") DoublePointer H();                   // cone Hessian, set by mj_constraintUpdate
 
   // contact descriptors set by mj_collideXXX
   public native int dim(); public native mjContact dim(int setter);                     // contact space dimensionality: 1, 3, 4 or 6
@@ -5003,6 +5066,7 @@ public static class mjData extends Pointer {
   public native int efm_active(); public native mjData efm_active(int setter);        // effective metric M+K: 0 off, 1 on, 2 on with general flex CSR
   public native int nefmK(); public native mjData nefmK(int setter);             // number of non-zeros in effective-stiffness CSR
   public native int nefmcon(); public native mjData nefmcon(int setter);           // packed length of the contact rank-1 rows
+  public native int nefmconK(); public native mjData nefmconK(int setter);          // size of efm_conK (packed aggregated contact CSR)
   public native int nefmT(); public native mjData nefmT(int setter);             // number of tendons with terms in the metric
   public native int nefmA(); public native mjData nefmA(int setter);             // number of actuators with terms in the metric
   public native int nefmdof(); public native mjData nefmdof(int setter);           // number of covered vertex triples in the effective metric
@@ -5112,7 +5176,7 @@ public static class mjData extends Pointer {
   public native @Cast("mjtNum*") DoublePointer bvh_aabb_dyn(); public native mjData bvh_aabb_dyn(DoublePointer setter);       // global bounding box (center, size)             (nbvhdynamic x 6)
 
   // AL contact state carried across steps (flag ipc, not in mjtState)
-  public native @Cast("mjtNum*") DoublePointer flexvert_lambda(); public native mjData flexvert_lambda(DoublePointer setter);    // flex contact multiplier                        (nflexvert x 1)
+  public native @Cast("mjtNum*") DoublePointer flexvert_lambda(); public native mjData flexvert_lambda(DoublePointer setter);    // weighted sum of flex contact multipliers       (nflexvert x 1)
   public native IntPointer flexvert_conage(); public native mjData flexvert_conage(IntPointer setter);    // flex contact age: <0 loaded, >0 steps since    (nflexvert x 1)
 
   // computed by mj_fwdPosition/mj_tendon
@@ -5299,6 +5363,7 @@ public static class mjData extends Pointer {
   public native IntPointer efm_dofid(); public native mjData efm_dofid(IntPointer setter);         // block k -> dof address of its vertex triple      (nefmdof x 1)
   public native IntPointer efm_con_ind(); public native mjData efm_con_ind(IntPointer setter);       // contact rows, packed [nnz, conid, colind...]     (nefmcon x 1)
   public native @Cast("mjtNum*") DoublePointer efm_con_val(); public native mjData efm_con_val(DoublePointer setter);       // contact rows, packed [scale, force, val...]      (nefmcon x 1)
+  public native @Cast("mjtNum*") DoublePointer efm_conK(); public native mjData efm_conK(DoublePointer setter);          // packed aggregated contact lower-triangle CSR     (nefmconK x 1)
   public native @Cast("mjtNum*") DoublePointer efm_L(); public native mjData efm_L(DoublePointer setter);             // packed Cholesky factor of M+K or island lists    (nefmL x 1)
 
   //-------------------- arena-allocated: POSITION, VELOCITY, CONTROL/ACCELERATION dependent
@@ -5379,6 +5444,7 @@ public static final int mjNREF =          2;         // number of solver referen
 public static final int mjNIMP =          5;         // number of solver impedance parameters
 public static final int mjNPOLY =         2;         // number of high-order polynomial coefficients
 public static final int mjNSENS =         3;         // number of sensor parameters
+public static final int mjNDISTCOEF =     8;         // number of camera distortion coefficients
 public static final int mjNSOLVER =       200;       // size of one mjData.solver array
 public static final int mjNISLAND =       20;        // number of mjData.solver arrays
 
@@ -5529,6 +5595,10 @@ public static class mjOption extends Pointer {
   // sdf collision settings
   public native int sdf_initpoints(); public native mjOption sdf_initpoints(int setter);             // number of starting points for gradient descent
   public native int sdf_iterations(); public native mjOption sdf_iterations(int setter);             // max number of iterations for gradient descent
+
+  // contact mixing settings
+  public native int fricmix(); public native mjOption fricmix(int setter);                    // friction mixing rule for contact pairs (mjtFricMix)
+  public native int solmix(); public native mjOption solmix(int setter);                     // solver parameter mixing rule for contact pairs (mjtSolMix)
 }
 
 
@@ -5748,6 +5818,7 @@ public static class mjModel extends Pointer {
   public native @Cast("mjtSize") long nefmCvert(); public native mjModel nefmCvert(long setter);              // number of sparse metric factor ordering slots
   public native @Cast("mjtSize") long nflexelemedge(); public native mjModel nflexelemedge(long setter);          // number of element edge ids in all flexes
   public native @Cast("mjtSize") long nflexshelldata(); public native mjModel nflexshelldata(long setter);         // number of shell fragment vertex ids in all flexes
+  public native @Cast("mjtSize") long nflexcell(); public native mjModel nflexcell(long setter);              // number of finite cells in all interpolated flexes
   public native @Cast("mjtSize") long nflextexcoord(); public native mjModel nflextexcoord(long setter);          // number of vertices with texture coordinates
   public native @Cast("mjtSize") long nJfe(); public native mjModel nJfe(long setter);                   // number of non-zeros in sparse flexedge Jacobian matrix
   public native @Cast("mjtSize") long nmesh(); public native mjModel nmesh(long setter);                  // number of meshes
@@ -5941,7 +6012,6 @@ public static class mjModel extends Pointer {
   public native IntPointer geom_plugin(); public native mjModel geom_plugin(IntPointer setter);          // plugin instance id; -1: not in use       (ngeom x 1)
   public native @Cast("mjtByte*") BytePointer geom_sameframe(); public native mjModel geom_sameframe(BytePointer setter);       // same frame as body (mjtSameframe)        (ngeom x 1)
   public native @Cast("mjtBool*") BoolPointer geom_castshadow(); public native mjModel geom_castshadow(BoolPointer setter);      // does geom cast shadows                   (ngeom x 1)
-  public native @Cast("mjtNum*") DoublePointer geom_solmix(); public native mjModel geom_solmix(DoublePointer setter);          // mixing coef for solref/imp in geom pair  (ngeom x 1)
   public native @Cast("mjtNum*") DoublePointer geom_solref(); public native mjModel geom_solref(DoublePointer setter);          // constraint solver reference: contact     (ngeom x mjNREF)
   public native @Cast("mjtNum*") DoublePointer geom_solimp(); public native mjModel geom_solimp(DoublePointer setter);          // constraint solver impedance: contact     (ngeom x mjNIMP)
   public native @Cast("mjtNum*") DoublePointer geom_size(); public native mjModel geom_size(DoublePointer setter);            // geom-specific size parameters            (ngeom x 3)
@@ -5987,6 +6057,7 @@ public static class mjModel extends Pointer {
   public native IntPointer cam_output(); public native mjModel cam_output(IntPointer setter);           // output types (mjtCamOut bit flags)       (ncam x 1)
   public native FloatPointer cam_sensorsize(); public native mjModel cam_sensorsize(FloatPointer setter);       // sensor size: length [width, height]      (ncam x 2)
   public native FloatPointer cam_intrinsic(); public native mjModel cam_intrinsic(FloatPointer setter);        // [focal length; principal point]          (ncam x 4)
+  public native FloatPointer cam_distortion(); public native mjModel cam_distortion(FloatPointer setter);       // lens distortion coefficients             (ncam x mjNDISTCOEF)
   public native @Cast("mjtNum*") DoublePointer cam_user(); public native mjModel cam_user(DoublePointer setter);             // user data                                (ncam x nuser_cam)
 
   // lights
@@ -6018,7 +6089,6 @@ public static class mjModel extends Pointer {
   public native IntPointer flex_conaffinity(); public native mjModel flex_conaffinity(IntPointer setter);     // flex contact affinity                    (nflex x 1)
   public native IntPointer flex_condim(); public native mjModel flex_condim(IntPointer setter);          // contact dimensionality (1, 3, 4, 6)      (nflex x 1)
   public native IntPointer flex_priority(); public native mjModel flex_priority(IntPointer setter);        // flex contact priority                    (nflex x 1)
-  public native @Cast("mjtNum*") DoublePointer flex_solmix(); public native mjModel flex_solmix(DoublePointer setter);          // mix coef for solref/imp in contact pair  (nflex x 1)
   public native @Cast("mjtNum*") DoublePointer flex_solref(); public native mjModel flex_solref(DoublePointer setter);          // constraint solver reference: contact     (nflex x mjNREF)
   public native @Cast("mjtNum*") DoublePointer flex_solimp(); public native mjModel flex_solimp(DoublePointer setter);          // constraint solver impedance: contact     (nflex x mjNIMP)
   public native @Cast("mjtNum*") DoublePointer flex_friction(); public native mjModel flex_friction(DoublePointer setter);        // friction for (slide, spin, roll)         (nflex x 3)
@@ -6034,6 +6104,7 @@ public static class mjModel extends Pointer {
   public native IntPointer flex_group(); public native mjModel flex_group(IntPointer setter);           // group for visibility                     (nflex x 1)
   public native IntPointer flex_interp(); public native mjModel flex_interp(IntPointer setter);          // interpolation (0: vertex, 1: nodes)      (nflex x 1)
   public native IntPointer flex_cellnum(); public native mjModel flex_cellnum(IntPointer setter);         // finite cell num per dimension            (nflex x 3)
+  public native IntPointer flex_celladr(); public native mjModel flex_celladr(IntPointer setter);         // first cell address; -1: not interpolated (nflex x 1)
   public native IntPointer flex_nodeadr(); public native mjModel flex_nodeadr(IntPointer setter);         // first node address                       (nflex x 1)
   public native IntPointer flex_nodenum(); public native mjModel flex_nodenum(IntPointer setter);         // number of nodes                          (nflex x 1)
   public native IntPointer flex_vertadr(); public native mjModel flex_vertadr(IntPointer setter);         // first vertex address                     (nflex x 1)
@@ -6054,6 +6125,7 @@ public static class mjModel extends Pointer {
   public native IntPointer flex_nodebodyid(); public native mjModel flex_nodebodyid(IntPointer setter);      // node body ids                            (nflexnode x 1)
   public native IntPointer flex_vertbodyid(); public native mjModel flex_vertbodyid(IntPointer setter);      // vertex body ids                          (nflexvert x 1)
   public native IntPointer flex_vertcell(); public native mjModel flex_vertcell(IntPointer setter);        // finite cell index for vertex; -1: none   (nflexvert x 1)
+  public native @Cast("mjtBool*") BoolPointer flex_cellempty(); public native mjModel flex_cellempty(BoolPointer setter);       // is finite cell empty (pruned)            (nflexcell x 1)
   public native IntPointer flex_edge(); public native mjModel flex_edge(IntPointer setter);            // edge vertex ids (2 per edge)             (nflexedge x 2)
   public native IntPointer flex_edgeflap(); public native mjModel flex_edgeflap(IntPointer setter);        // adjacent vertex ids (dim=2 only)         (nflexedge x 2)
   public native IntPointer flex_elem(); public native mjModel flex_elem(IntPointer setter);            // element vertex ids (dim+1 per elem)      (nflexelemdata x 1)
@@ -6250,7 +6322,7 @@ public static class mjModel extends Pointer {
   // list of all wrap objects in tendon paths
   public native IntPointer wrap_type(); public native mjModel wrap_type(IntPointer setter);            // wrap object type (mjtWrap)               (nwrap x 1)
   public native IntPointer wrap_objid(); public native mjModel wrap_objid(IntPointer setter);           // object id: geom, site, joint             (nwrap x 1)
-  public native @Cast("mjtNum*") DoublePointer wrap_prm(); public native mjModel wrap_prm(DoublePointer setter);             // divisor, joint coef, or site id          (nwrap x 1)
+  public native @Cast("mjtNum*") DoublePointer wrap_prm(); public native mjModel wrap_prm(DoublePointer setter);             // divisor, coef, site id, winding          (nwrap x 1)
 
   // actuators
   public native IntPointer actuator_trntype(); public native mjModel actuator_trntype(IntPointer setter);     // transmission type (mjtTrn)               (nactuator x 1)
@@ -7550,8 +7622,11 @@ public static class mjvGLCamera extends Pointer {
   public native float frustum_near(); public native mjvGLCamera frustum_near(float setter);          // near
   public native float frustum_far(); public native mjvGLCamera frustum_far(float setter);           // far
 
-  // orthographic / perspective
-  public native int orthographic(); public native mjvGLCamera orthographic(int setter);          // 0: perspective; 1: orthographic
+  // projection and lens distortion; the frustum bounds distorted normalized image coordinates
+  public native int orthographic(); public native mjvGLCamera orthographic(int setter);          // 0: perspective/fisheye; 1: orthographic
+  public native int projection(); public native mjvGLCamera projection(int setter);            // camera projection (mjtProjection)
+  public native float distortion(int i); public native mjvGLCamera distortion(int i, float setter);
+  @MemberGetter public native FloatPointer distortion();  // lens distortion coefficients
 }
 
 
@@ -7700,6 +7775,8 @@ public static class mjvOption extends Pointer {
   @MemberGetter public native @Cast("mjtByte*") BytePointer flags();        // visualization flags (indexed by mjtVisFlag)
   public native int bvh_depth(); public native mjvOption bvh_depth(int setter);                // depth of the bounding volume hierarchy to be visualized
   public native int flex_layer(); public native mjvOption flex_layer(int setter);               // element layer to be visualized for 3D flex
+  public native float offset(int i); public native mjvOption offset(int i, float setter);
+  @MemberGetter public native FloatPointer offset();                // offset added to rendered positions
 }
 
 
